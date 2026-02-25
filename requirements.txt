@@ -1,0 +1,16 @@
+Django==4.2.11
+djangorestframework==3.15.2
+djangorestframework-simplejwt==5.3.1
+django-filter==24.2
+drf-spectacular==0.27.2
+django-cors-headers==4.4.0
+django-encrypted-model-fields==0.6.5
+psycopg[binary]>=3.1.0
+requests==2.32.3
+numpy>=2.1.0
+Pillow>=11.0.0
+insightface==0.7.3
+onnxruntime==1.24.1
+opencv-python>=4.8.0
+web3>=7.0.0
+# mediapipe==0.10.32  # Optional: Not needed for current liveness implementation

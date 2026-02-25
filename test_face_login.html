@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Face Login Test</title>
+    <style>
+        body { font-family: Arial; padding: 20px; max-width: 800px; margin: 0 auto; }
+        video, canvas { width: 320px; height: 240px; border: 1px solid #ccc; }
+        button { margin: 10px 5px; padding: 10px 20px; font-size: 16px; }
+        .output { background: #f5f5f5; padding: 10px; margin: 10px 0; border-radius: 4px; }
+        pre { overflow-x: auto; }
+        #status { margin: 10px 0; padding: 10px; border-radius: 4px; }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .info { background: #d1ecf1; color: #0c5460; }
+    </style>
+</head>
+<body>
+    <h1>Face Login Test</h1>
+    
+    <div>
+        <h3>Step 1: Get Challenge</h3>
+        <button onclick="getChallenge()">Get Challenge Token</button>
+        <div id="challengeOutput" class="output"></div>
+    </div>
+
+    <div>
+        <h3>Step 2: Capture Face (3 frames)</h3>
+        <div>
+            <video id="video" autoplay></video>
+            <canvas id="canvas" style="display:none;"></canvas>
+        </div>
+        <button onclick="startCamera()">Start Camera</button>
+        <button onclick="captureFrame()">Capture Frame</button>
+        <button onclick="clearFrames()">Clear Frames</button>
+        <div id="framesOutput" class="output">Frames captured: <span id="frameCount">0</span></div>
+    </div>
+
+    <div>
+        <h3>Step 3: Face Login</h3>
+        <button onclick="doFaceLogin()">Login with Face (No Password Needed!)</button>
+        <div id="loginOutput" class="output"></div>
+    </div>
+
+    <div id="status"></div>
+
+    <script>
+        const API_URL = 'http://127.0.0.1:8000';
+        let challengeToken = null;
+        let frames = [];
+        let video = document.getElementById('video');
+        let canvas = document.getElementById('canvas');
+        let ctx = canvas.getContext('2d');
+
+        async function getChallenge() {
+            try {
+                const response = await fetch(`${API_URL}/auth/face-challenge`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                challengeToken = data.challenge_token;
+                
+                document.getElementById('challengeOutput').innerHTML = `
+                    <strong>Challenge Type:</strong> ${data.challenge_type}<br>
+                    <strong>Expires:</strong> ${data.expires_at}<br>
+                    <strong>Token:</strong> <pre>${data.challenge_token}</pre>
+                `;
+                showStatus(`Challenge received: ${data.challenge_type}`, 'success');
+            } catch (error) {
+                showStatus('Error getting challenge: ' + error, 'error');
+            }
+        }
+
+        async function startCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { width: 640, height: 480 } 
+                });
+                video.srcObject = stream;
+                canvas.width = 640;
+                canvas.height = 480;
+                showStatus('Camera started', 'success');
+            } catch (error) {
+                showStatus('Error accessing camera: ' + error, 'error');
+            }
+        }
+
+        function captureFrame() {
+            if (!video.srcObject) {
+                showStatus('Please start camera first', 'error');
+                return;
+            }
+
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const base64 = canvas.toDataURL('image/jpeg').split(',')[1];
+            frames.push(base64);
+            
+            document.getElementById('frameCount').textContent = frames.length;
+            showStatus(`Frame ${frames.length} captured`, 'success');
+        }
+
+        function clearFrames() {
+            frames = [];
+            document.getElementById('frameCount').textContent = '0';
+            showStatus('Frames cleared', 'info');
+        }
+
+        async function doFaceLogin() {
+            if (!challengeToken) {
+                showStatus('Please get challenge token first', 'error');
+                return;
+            }
+            if (frames.length < 3) {
+                showStatus('Please capture at least 3 frames', 'error');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/auth/face-login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        frames: frames,
+                        challenge_token: challengeToken
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    document.getElementById('loginOutput').innerHTML = `
+                        <strong style="color: green;">✓ Login Successful!</strong><br>
+                        <strong>Patient ID:</strong> ${data.patient_id || 'N/A'}<br>
+                        <strong>Access Token:</strong> <pre>${data.access}</pre>
+                        <strong>Refresh Token:</strong> <pre>${data.refresh}</pre>
+                        <strong>Match Score:</strong> ${data.match_score}
+                    `;
+                    showStatus('Login successful!', 'success');
+                } else {
+                    document.getElementById('loginOutput').innerHTML = `
+                        <strong style="color: red;">✗ Login Failed</strong><br>
+                        ${JSON.stringify(data, null, 2)}
+                    `;
+                    showStatus('Login failed: ' + data.detail, 'error');
+                }
+            } catch (error) {
+                showStatus('Error during login: ' + error, 'error');
+            }
+        }
+
+        function showStatus(message, type) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.textContent = message;
+            statusDiv.className = type;
+        }
+    </script>
+</body>
+</html>
